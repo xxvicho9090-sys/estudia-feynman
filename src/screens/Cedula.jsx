@@ -6,7 +6,7 @@ import { evaluarExplicacion } from '../lib/groq.js';
 import { hayIA, calentar } from '../lib/ai.js';
 import { empezarDictado, pararDictado, soportado } from '../lib/voice.js';
 import { hablar, callar, puedeHablar } from '../lib/hablar.js';
-import { enunciado, AUTO } from '../lib/cedulario.js';
+import { enunciado, AUTO, corregirRapido } from '../lib/cedulario.js';
 
 const palabras = (t) => (t.trim() ? t.trim().split(/\s+/).length : 0);
 
@@ -46,31 +46,46 @@ export default function Cedula({ ced, ronda, onIntento, onSalir }) {
 
   if (!p) return null;
 
+  // Corrección en dos tiempos: al instante con la comparación local, y la IA la afina en segundo plano
+  // (con la IA offline del teléfono puede tardar mucho, así que nunca se espera por ella).
   const evaluar = async () => {
     if (oyendo) await parar();
     if (palabras(texto) < 6) { setError('Responde un poco más (al menos una o dos frases) para poder corregirte.'); return; }
-    setError(''); setFase('evaluando');
-    abort.current = new AbortController();
+    setError('');
+    callar();
+    const rapida = corregirRapido(p.respuesta, texto);
+    const nota = notaDeIdeas(rapida.ideas);
+    const pid = p.id;
+    setEv({ ...rapida, nota, afinando: ia });
+    setNotas((n) => [...n, nota]);
+    onIntento(pid, { nota, rapida: true, respuesta: texto.slice(0, 3000) });
+    setFase('resultado');
+    if (voz) hablar(`${formatoNota(nota)}. ${mensajeNota(nota)}.`);
+    if (!ia) return;
+    abort.current?.abort();
+    const ac = new AbortController();
+    abort.current = ac;
     try {
-      const r = await evaluarExplicacion(`PREGUNTA: ${p.pregunta}\nRESPUESTA DEL CEDULARIO:\n${p.respuesta}`, texto, { signal: abort.current.signal });
-      const nota = notaDeIdeas(r.ideas);
-      setEv({ ...r, nota }); setNotas((n) => [...n, nota]);
-      onIntento(p.id, { nota, respuesta: texto.slice(0, 3000) });
-      setFase('resultado');
-      if (voz) hablar(`${formatoNota(nota)}. ${mensajeNota(nota)}.`);
+      const r = await evaluarExplicacion(`PREGUNTA: ${p.pregunta}
+RESPUESTA DEL CEDULARIO:
+${p.respuesta}`, texto, { signal: ac.signal });
+      if (ac.signal.aborted) return;
+      const n2 = notaDeIdeas(r.ideas);
+      setEv({ ...r, nota: n2 });
+      setNotas((n) => [...n.slice(0, -1), n2]);
+      onIntento(pid, { nota: n2, respuesta: texto.slice(0, 3000), reemplaza: true });
     } catch (e) {
-      if (e?.name !== 'AbortError') setError(e.message || 'No se pudo corregir. Intenta de nuevo o usa “Ver respuesta”.');
-      setFase('preguntar');
+      if (e?.name !== 'AbortError' && !ac.signal.aborted) setEv((x) => (x ? { ...x, afinando: false } : x));
     }
   };
   const verRespuesta = async () => { if (oyendo) await parar(); callar(); setEv(null); setFase('resultado'); };
   const autoNota = (k) => { const nota = AUTO[k]; setEv({ auto: nota, nota }); setNotas((n) => [...n, nota]); onIntento(p.id, { nota, auto: true, respuesta: texto.slice(0, 3000) }); };
   const siguiente = () => {
-    callar();
+    callar(); abort.current?.abort();
     setTexto(''); setEv(null); setError('');
     if (i + 1 < ronda.length) { setI(i + 1); setFase('preguntar'); } else setFase('fin');
   };
-  const reintentar = () => { setTexto(''); setEv(null); setFase('preguntar'); };
+  const reintentar = () => { abort.current?.abort(); setTexto(''); setEv(null); setFase('preguntar'); };
 
   if (fase === 'fin') {
     const prom = notas.length ? Math.round((notas.reduce((a, b) => a + b, 0) / notas.length) * 10) / 10 : null;
@@ -116,11 +131,9 @@ export default function Cedula({ ced, ronda, onIntento, onSalir }) {
               <button className="ibtn" style={{ flex: 'none', width: 64, height: 64, borderRadius: 22, color: oyendo ? 'var(--bad)' : 'var(--acc)', borderColor: oyendo ? 'var(--bad-bar)' : 'var(--line2)' }}
                 aria-label={oyendo ? 'Terminar de hablar' : 'Responder hablando'} onClick={oyendo ? parar : escuchar} disabled={fase === 'evaluando'}>{oyendo ? <Stop /> : <Mic size={28} />}</button>
             )}
-            {ia
-              ? <button className="btn" style={{ height: 64, borderRadius: 22, fontSize: 17 }} onClick={evaluar} disabled={fase === 'evaluando'}>{fase === 'evaluando' ? 'Corrigiendo…' : 'Corregir mi respuesta'}</button>
-              : <button className="btn" style={{ height: 64, borderRadius: 22, fontSize: 17 }} onClick={verRespuesta}>Ver respuesta</button>}
+            <button className="btn" style={{ height: 64, borderRadius: 22, fontSize: 17 }} onClick={evaluar}>Corregir mi respuesta</button>
           </div>
-          {ia && fase !== 'evaluando' && <button className="linkbtn" style={{ marginTop: 14, alignSelf: 'center' }} onClick={verRespuesta}>No la sé · ver respuesta</button>}
+          {<button className="linkbtn" style={{ marginTop: 14, alignSelf: 'center' }} onClick={verRespuesta}>No la sé · ver respuesta</button>}
         </>
       )}
 
@@ -129,7 +142,7 @@ export default function Cedula({ ced, ronda, onIntento, onSalir }) {
           {ev && (
             <div className="gcard" style={{ marginTop: 18 }}>
               <div className={'nota' + (ev.nota < 4 ? ' bajo' : '')} aria-label={`Nota ${formatoNota(ev.nota)} de 7`}><b>{formatoNota(ev.nota)}</b><span>de 7,0</span></div>
-              <div><div className="gt">{mensajeNota(ev.nota)}</div>{ev.ideas && <div className="sub" style={{ marginTop: 6, fontSize: 14 }}>Cubriste {bien.length} de {ev.ideas.length} ideas</div>}</div>
+              <div><div className="gt">{mensajeNota(ev.nota)}</div>{ev.ideas && <div className="sub" style={{ marginTop: 6, fontSize: 14 }}>Cubriste {bien.length} de {ev.ideas.length} ideas{ev.rapida ? (ev.afinando ? ' · la IA está revisando para afinar la nota…' : ' · corrección rápida') : ' · corregida por la IA'}</div>}</div>
             </div>
           )}
           {ev?.resumen && <p style={{ margin: '14px 0 0', fontSize: 15, lineHeight: 1.5, color: 'var(--mut)' }}>{ev.resumen}</p>}

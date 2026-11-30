@@ -130,8 +130,46 @@ export const secciones = (ced) => [...new Set(ced.preguntas.map((p) => p.seccion
 // Autoevaluación sin IA: "lo sabía / más o menos / no lo sabía" → nota.
 export const AUTO = { si: 6.5, medio: 4.5, no: 2 };
 
-export function registrarIntento(ced, preguntaId, intento) {
-  return { ...ced, usado: Date.now(), preguntas: ced.preguntas.map((p) => (p.id === preguntaId ? { ...p, intentos: [...(p.intentos || []), { fecha: Date.now(), ...intento }].slice(-10) } : p)) };
+// "reemplaza": la nota de la IA corrige la nota rápida recién puesta (no cuenta como otro intento).
+export function registrarIntento(ced, preguntaId, { reemplaza, ...intento }) {
+  return { ...ced, usado: Date.now(), preguntas: ced.preguntas.map((p) => {
+    if (p.id !== preguntaId) return p;
+    const prev = p.intentos || [];
+    const base = reemplaza && prev.length ? prev.slice(0, -1) : prev;
+    return { ...p, intentos: [...base, { fecha: Date.now(), ...intento }].slice(-10) };
+  }) };
 }
 
 export const reiniciarProgreso = (ced) => ({ ...ced, preguntas: ced.preguntas.map((p) => ({ ...p, intentos: [] })) });
+
+// ---- Corrección instantánea (sin IA) ----
+// Parte la respuesta del cedulario en ideas (frases y viñetas) y mira cuántas palabras clave de cada una dijiste.
+// Es aproximada, pero sale al instante; la IA la afina después si está disponible.
+const VACIAS = new Set('para como entre sobre desde hasta donde cuando porque aunque tambien siempre puede pueden debe deben tiene tienen sera seran esta estan este estos estas esas esos otra otras otro otros cada todo todos toda todas mismo misma dentro fuera segun mediante durante antes despues ademas solo sino ellos ellas parte caso casos forma tipo cual cuales quien quienes dicho dicha hace hacer sobre trabajo trabajador trabajadores empleador'.split(' '));
+const sinTildes = (t) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const raiz = (w) => w.slice(0, 6);
+export const claves = (t) => [...new Set(sinTildes(t).match(/[a-zñ]{5,}/g)?.filter((w) => !VACIAS.has(w)).map(raiz) || [])];
+
+export function ideasDe(respuesta, max = 6) {
+  const trozos = respuesta.split(/\n|(?<=[.;])\s+(?=[A-ZÁÉÍÓÚÑ(])/).map((t) => t.replace(/^[•\-–*▪●\d.)\s]+/, '').trim()).filter((t) => claves(t).length >= 2);
+  if (trozos.length <= max) return trozos;
+  // Muchas frases: se juntan en grupos seguidos para no pasar de "max" ideas.
+  const tam = Math.ceil(trozos.length / max);
+  const out = [];
+  for (let i = 0; i < trozos.length; i += tam) out.push(trozos.slice(i, i + tam).join(' '));
+  return out;
+}
+
+const corto = (t, n = 70) => (t.length > n ? t.slice(0, n).replace(/\s+\S*$/, '') + '…' : t);
+
+export function corregirRapido(respuesta, dicho) {
+  const mias = new Set(claves(dicho));
+  const ideas = ideasDe(respuesta).map((t) => {
+    const ks = claves(t);
+    const hits = ks.filter((k) => mias.has(k)).length;
+    const tengo = hits / ks.length;
+    const estado = tengo >= 0.45 && hits >= 2 ? 'bien' : tengo >= 0.2 ? 'parcial' : 'falta';
+    return { idea: corto(t), estado, comentario: estado === 'bien' ? '' : corto(t, 140) };
+  });
+  return { ideas, resumen: '', rapida: true };
+}

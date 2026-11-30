@@ -51,3 +51,13 @@ test('repaso: primero las no respondidas, después las de nota baja', () => {
   const r = resumen(c);
   assert.equal(r.respondidas, 2); assert.equal(r.aprobadas, 1); assert.equal(r.promedio, 4.7);
 });
+
+test('corrección rápida: reconoce las ideas dichas con otras palabras parecidas', async () => {
+  const { corregirRapido } = await import('../src/lib/cedulario.js');
+  const ref = 'El contrato es consensual y se perfecciona por el solo consentimiento. Debe escriturarse dentro de quince días. La falta de escrituración se sanciona con multa administrativa.';
+  const r = corregirRapido(ref, 'Es consensual, se perfecciona con el consentimiento de las partes y si no se escritura hay multa administrativa');
+  assert.equal(r.ideas.length, 3);
+  assert.equal(r.ideas[0].estado, 'bien');
+  assert.notEqual(r.ideas[1].estado, 'bien');
+  assert.equal(r.ideas[2].estado, 'bien');
+});

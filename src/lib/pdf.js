@@ -1,10 +1,13 @@
-import * as pdfjs from 'pdfjs-dist';
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-
-pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+// El lector de PDF es pesado: se carga recién al subir el primer archivo (así la app abre más rápido).
+let cargado;
+const cargarPdfjs = () => (cargado ||= Promise.all([import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url')]).then(([pdfjs, w]) => {
+  pdfjs.GlobalWorkerOptions.workerSrc = w.default;
+  return pdfjs;
+}));
 
 // PDF → texto por páginas (reconstruye líneas por la posición vertical).
 export async function textoDePdf(file, onPage) {
+  const pdfjs = await cargarPdfjs();
   const data = new Uint8Array(await file.arrayBuffer());
   const pdf = await pdfjs.getDocument({ data, isEvalSupported: false }).promise;
   const paginas = [];
@@ -43,7 +46,8 @@ export function trocear(texto, maxChars = 6000) {
 }
 
 // PDF → líneas con su sangría (x del primer trozo), para separar títulos al margen de listas internas (cedularios).
-export async function lineasDePdf(file, onPage, lib = pdfjs) {
+export async function lineasDePdf(file, onPage, lib) {
+  lib ||= await cargarPdfjs();
   const data = file instanceof Uint8Array ? file : new Uint8Array(await file.arrayBuffer());
   const pdf = await lib.getDocument({ data, isEvalSupported: false }).promise;
   const out = [];

@@ -1,6 +1,6 @@
 // Después de `vite build`: crea dist/update/feynman-<versión>.zip y version.json (lo que las apps instaladas bajan de Render).
 // FORCE=1 permite bajar a una versión menor (revertir). NOTES="..." agrega notas.
-// dist/update es solo para Render: el paso del APK debe excluirlo (ver scripts/apk.mjs).
+// dist/update es solo para Render: el paso del APK debe excluirlo (excluye dist/update al copiar al APK).
 import { readdir, readFile, rm, mkdir, writeFile, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { zipSync } from 'fflate';

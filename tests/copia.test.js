@@ -22,7 +22,7 @@ test('rechaza archivos que no son una copia', () => {
 test('a un dispositivo vacío entra todo', () => {
   const copia = { ramos: [ramo('r1', 'Civil')], docs: [doc('d1', 'Contratos.pdf', 'r1', 3)], pruebas: [{ id: 'p1', origen: { clave: 'd:d1' } }], orales: [{ id: 'o1', origen: { clave: 'r:r1' } }] };
   const plan = planImportar(vacio, copia);
-  assert.deepEqual(plan.resumen, { ramos: 1, pdfs: 1, conceptos: 3, pruebas: 1, orales: 1, yaEstaban: 0 });
+  assert.deepEqual(plan.resumen, { ramos: 1, pdfs: 1, conceptos: 3, pruebas: 1, orales: 1, cedularios: 0, yaEstaban: 0 });
   assert.equal(hayAlgoNuevo(plan), true);
 });
 

@@ -9,7 +9,9 @@ import Rendir from './screens/Rendir.jsx';
 import ResultadoPrueba from './screens/ResultadoPrueba.jsx';
 import Oral from './screens/Oral.jsx';
 import ResultadoOral from './screens/ResultadoOral.jsx';
-import { listarDocs, guardarDoc, borrarDoc, listarRamos, guardarRamo, borrarRamo, listarPruebas, guardarPrueba, borrarPrueba, listarOrales, guardarOral, borrarOral, pedirPersistencia } from './lib/db.js';
+import Cedula from './screens/Cedula.jsx';
+import { registrarIntento } from './lib/cedulario.js';
+import { listarDocs, guardarDoc, borrarDoc, listarRamos, guardarRamo, borrarRamo, listarPruebas, guardarPrueba, borrarPrueba, listarOrales, guardarOral, borrarOral, listarCedularios, guardarCedulario, borrarCedulario, pedirPersistencia } from './lib/db.js';
 import { nuevoOral, conceptosUsados } from './lib/oral.js';
 import { puedeHablar } from './lib/hablar.js';
 import { crearPrueba, corregirPrueba, ampliarPrueba } from './lib/pruebas.js';
@@ -46,6 +48,8 @@ export default function App() {
   const [orales, setOrales] = useState([]);
   const [errorOral, setErrorOral] = useState('');
   const oralesRef = useRef([]);
+  const [cedularios, setCedularios] = useState([]);
+  const cedRef = useRef([]);
   const [trabajando, setTrabajando] = useState(null); // { titulo, texto, fraccion } al crear o corregir una prueba
   const [errorCorreccion, setErrorCorreccion] = useState('');
   const abortPrueba = useRef(null);
@@ -78,6 +82,7 @@ export default function App() {
         setDocs(ds); setRamos(rs);
         const ps = await listarPruebas(); pruebasRef.current = ps; setPruebas(ps);
         const os = await listarOrales(); oralesRef.current = os; setOrales(os);
+        const cs = await listarCedularios(); cedRef.current = cs; setCedularios(cs);
       } catch { setToast('No se pudo abrir el almacenamiento del dispositivo.'); }
     })();
     pedirPersistencia();
@@ -383,6 +388,20 @@ export default function App() {
     crearOral({ docs: docsOrigen, origen: o.origen, n: o.conceptos.length, estilo: o.estilo });
   };
 
+  // ---- Cedularios ----
+  const guardarCed = async (c) => {
+    cedRef.current = cedRef.current.some((x) => x.id === c.id) ? cedRef.current.map((x) => (x.id === c.id ? c : x)) : [c, ...cedRef.current];
+    setCedularios(cedRef.current);
+    try { await guardarCedulario(c); } catch { setToast('No se pudo guardar el cedulario.'); }
+  };
+  const intentoCed = (cid, pid, intento) => { const c = cedRef.current.find((x) => x.id === cid); if (c) guardarCed(registrarIntento(c, pid, intento)); };
+  const cedularioProps = {
+    cedularios, setToast, onGuardar: guardarCed,
+    onBorrar: async (id) => { await borrarCedulario(id); cedRef.current = cedRef.current.filter((x) => x.id !== id); setCedularios(cedRef.current); },
+    onEmpezar: (cedId, ronda) => { if (ronda.length) ir({ name: 'cedula', cedId, ronda }); },
+  };
+  const volverACedulario = () => { setTab('cedulario'); reemplazar(HOME); };
+
   const concepto = (s) => docDe(s.docId)?.conceptos.find((c) => c.id === s.conceptId);
   const indice = (s) => { const d = docDe(s.docId); return d ? `${d.conceptos.findIndex((c) => c.id === s.conceptId) + 1} de ${d.conceptos.length}` : ''; };
 
@@ -405,6 +424,7 @@ export default function App() {
   else if (screen.name === 'prueba-result' && pruebaDe(screen.pruebaId)) vista = <ResultadoPrueba key={screen.pruebaId} prueba={pruebaDe(screen.pruebaId)} onAmpliar={(plan) => ampliar(screen.pruebaId, plan)} corrigiendo={!!trabajando} error={errorCorreccion} onCorregir={() => corregir(pruebaDe(screen.pruebaId))} onRedactar={() => redactarModelos(screen.pruebaId)} redactando={redactando?.pid === screen.pruebaId ? redactando : null} onVolver={volverAPruebas} onRepetir={() => rendirDeNuevo(pruebaDe(screen.pruebaId))} onOtra={() => generarOtra(pruebaDe(screen.pruebaId))} />;
   else if (screen.name === 'oral' && oralDe(screen.oralId)) vista = <Oral key={screen.oralId} oral={oralDe(screen.oralId)} onActualizar={(fn) => actualizarOral(screen.oralId, fn)} onBack={volverAOral} onResultado={() => reemplazar({ name: 'oral-result', oralId: screen.oralId })} />;
   else if (screen.name === 'oral-result' && oralDe(screen.oralId)?.resultado) vista = <ResultadoOral key={screen.oralId} oral={oralDe(screen.oralId)} onVolver={volverAOral} onOtro={() => otroOral(oralDe(screen.oralId))} />;
+  else if (screen.name === 'cedula' && cedularios.some((x) => x.id === screen.cedId)) vista = <Cedula key={screen.ronda.join()} ced={cedularios.find((x) => x.id === screen.cedId)} ronda={screen.ronda} onIntento={(pid, it) => intentoCed(screen.cedId, pid, it)} onSalir={volverACedulario} />;
   else if (screen.name === 'explain' && c) vista = <Explain key={screen.conceptId} doc={docDe(screen.docId)} concepto={c} indice={indice(screen)} onBack={volver} onResult={(t, ev) => resultado(screen, ev)} onGo={(id) => reemplazar({ name: 'explain', docId: screen.docId, conceptId: id })} />;
   else if (screen.name === 'result' && c && screen.result) {
     const d = docDe(screen.docId);
@@ -416,7 +436,7 @@ export default function App() {
       onOpenConcept={(docId, conceptId) => ir({ name: 'explain', docId, conceptId })} onEditDoc={setEditId} onNewRamo={() => setRamoSheet(null)} onEditRamo={setRamoSheet} onSettings={() => ir({ name: 'settings' })}
       tab={tab} setTab={setTab} pruebas={pruebas} errorPrueba={errorPrueba} onCrearPrueba={crearNuevaPrueba} onAbrirPrueba={abrirPrueba}
       orales={orales} errorOral={errorOral} onCrearOral={crearOral} onAbrirOral={abrirOral} onBorrarOral={async (id) => { await borrarOral(id); oralesRef.current = oralesRef.current.filter((o) => o.id !== id); setOrales(oralesRef.current); }}
-      onBorrarDocs={borrarDocs} onMoverDocs={moverDocs} onReiniciarNotas={reiniciarNotas}
+      cedularioProps={cedularioProps} onBorrarDocs={borrarDocs} onMoverDocs={moverDocs} onReiniciarNotas={reiniciarNotas}
       onBorrarPrueba={async (id) => { await borrarPrueba(id); pruebasRef.current = pruebasRef.current.filter((p) => p.id !== id); setPruebas(pruebasRef.current); }} />
   );
 

@@ -321,3 +321,6 @@ textarea.oral-ta:focus{border-color:var(--acc)}
 .modelo-vacia{margin:0;font:italic 400 13.5px/1.5 'Source Serif 4',Georgia,serif;color:#6b665f}
 .modelo ul{margin:4px 0 0;padding-left:20px;font-size:14.5px;line-height:1.5}
 @media (max-width:520px){.modelo{margin-left:0}}
+/* 4 pestañas: que quepan en el celular sin romper la fila */
+.tabs{overflow-x:auto;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
+@media (max-width:480px){.tabs button{padding:10px 12px;font-size:13.5px}}

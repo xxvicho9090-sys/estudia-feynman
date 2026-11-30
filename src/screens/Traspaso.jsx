@@ -14,9 +14,9 @@ export default function Traspaso() {
     setOcupado(true); setMsg(null);
     try {
       const todo = await leerTodo();
-      if (!todo.docs.length && !todo.ramos.length) { setMsg({ ok: false, texto: 'Todavía no hay nada que copiar: sube algún PDF primero.' }); return; }
+      if (!todo.docs.length && !todo.ramos.length && !todo.cedularios.length) { setMsg({ ok: false, texto: 'Todavía no hay nada que copiar: sube algún PDF primero.' }); return; }
       const r = await entregarArchivo(nombreArchivo(), JSON.stringify(armarCopia(todo)));
-      if (r !== 'cancelado') setMsg({ ok: true, texto: `Listo: ${plural(todo.ramos.length, 'ramo', 'ramos')}, ${plural(todo.docs.length, 'PDF', 'PDFs')}, ${plural(todo.pruebas.length, 'prueba', 'pruebas')} y ${plural(todo.orales.length, 'interrogatorio', 'interrogatorios')}. ${r === 'descargado' ? 'Se guardó en tu carpeta de Descargas: pásalo al otro dispositivo (Drive, correo, WhatsApp, cable…) y en él toca “Importar copia”.' : 'Envíalo al otro dispositivo y en él toca “Importar copia”.'}` });
+      if (r !== 'cancelado') setMsg({ ok: true, texto: `Listo: ${plural(todo.ramos.length, 'ramo', 'ramos')}, ${plural(todo.docs.length, 'PDF', 'PDFs')}, ${plural(todo.pruebas.length, 'prueba', 'pruebas')}, ${plural(todo.orales.length, 'interrogatorio', 'interrogatorios')} y ${plural(todo.cedularios.length, 'cedulario', 'cedularios')}. ${r === 'descargado' ? 'Se guardó en tu carpeta de Descargas: pásalo al otro dispositivo (Drive, correo, WhatsApp, cable…) y en él toca “Importar copia”.' : 'Envíalo al otro dispositivo y en él toca “Importar copia”.'}` });
     } catch { setMsg({ ok: false, texto: 'No se pudo crear la copia.' }); } finally { setOcupado(false); }
   };
 
@@ -45,7 +45,7 @@ export default function Traspaso() {
   return (
     <section className="card" style={{ marginTop: 14 }} aria-label="Pasar mis datos a otro dispositivo">
       <div style={{ fontWeight: 800, fontSize: 16 }}>Pasar mis datos a otro dispositivo</div>
-      <p className="sub" style={{ lineHeight: 1.5, margin: '6px 0 0' }}>Lleva tus ramos, PDFs (con sus conceptos y notas), pruebas e interrogatorios del computador a la tablet, o al revés. <b style={{ color: 'var(--ink)' }}>1)</b> En el dispositivo que ya los tiene toca “Exportar copia”. <b style={{ color: 'var(--ink)' }}>2)</b> Pasa el archivo al otro. <b style={{ color: 'var(--ink)' }}>3)</b> Allí toca “Importar copia”. Las claves de las IAs no van en el archivo: pégalas de nuevo en el otro dispositivo.</p>
+      <p className="sub" style={{ lineHeight: 1.5, margin: '6px 0 0' }}>Lleva tus ramos, PDFs (con sus conceptos y notas), pruebas, interrogatorios y cedularios del computador a la tablet, o al revés. <b style={{ color: 'var(--ink)' }}>1)</b> En el dispositivo que ya los tiene toca “Exportar copia”. <b style={{ color: 'var(--ink)' }}>2)</b> Pasa el archivo al otro. <b style={{ color: 'var(--ink)' }}>3)</b> Allí toca “Importar copia”. Las claves de las IAs no van en el archivo: pégalas de nuevo en el otro dispositivo.</p>
       <div className="two" style={{ marginTop: 12 }}>
         <button className="btn" disabled={ocupado} onClick={exportar}>Exportar copia</button>
         <button className="btn ghost" disabled={ocupado} onClick={() => input.current.click()}>Importar copia</button>
@@ -58,7 +58,7 @@ export default function Traspaso() {
           <div>
             <h2>{hayAlgoNuevo(plan) ? 'Importar esta copia' : 'No hay nada nuevo'}</h2>
             {hayAlgoNuevo(plan)
-              ? <p className="sub" style={{ fontSize: 15, lineHeight: 1.6, margin: '8px 0 18px' }}>Se agregarán <b style={{ color: 'var(--ink)' }}>{plural(r.ramos, 'ramo', 'ramos')}, {plural(r.pdfs, 'PDF', 'PDFs')} ({plural(r.conceptos, 'concepto', 'conceptos')}), {plural(r.pruebas, 'prueba', 'pruebas')} y {plural(r.orales, 'interrogatorio', 'interrogatorios')}</b>.{r.yaEstaban ? ` ${plural(r.yaEstaban, 'elemento ya estaba', 'elementos ya estaban')} aquí y se deja${r.yaEstaban === 1 ? '' : 'n'} como está.` : ''} Lo que ya tienes en este dispositivo no se toca.</p>
+              ? <p className="sub" style={{ fontSize: 15, lineHeight: 1.6, margin: '8px 0 18px' }}>Se agregarán <b style={{ color: 'var(--ink)' }}>{plural(r.ramos, 'ramo', 'ramos')}, {plural(r.pdfs, 'PDF', 'PDFs')} ({plural(r.conceptos, 'concepto', 'conceptos')}), {plural(r.pruebas, 'prueba', 'pruebas')}, {plural(r.orales, 'interrogatorio', 'interrogatorios')} y {plural(r.cedularios || 0, 'cedulario', 'cedularios')}</b>.{r.yaEstaban ? ` ${plural(r.yaEstaban, 'elemento ya estaba', 'elementos ya estaban')} aquí y se deja${r.yaEstaban === 1 ? '' : 'n'} como está.` : ''} Lo que ya tienes en este dispositivo no se toca.</p>
               : <p className="sub" style={{ fontSize: 15, lineHeight: 1.5, margin: '8px 0 18px' }}>Todo lo de esta copia ya está en este dispositivo.</p>}
             <div className="two">
               <button className="btn ghost" disabled={ocupado} onClick={() => setPlan(null)}>{hayAlgoNuevo(plan) ? 'Cancelar' : 'Cerrar'}</button>

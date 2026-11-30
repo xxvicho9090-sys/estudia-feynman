@@ -41,3 +41,29 @@ export function trocear(texto, maxChars = 6000) {
   if (actual.trim()) trozos.push(actual);
   return trozos;
 }
+
+// PDF → líneas con su sangría (x del primer trozo), para separar títulos al margen de listas internas (cedularios).
+export async function lineasDePdf(file, onPage, lib = pdfjs) {
+  const data = file instanceof Uint8Array ? file : new Uint8Array(await file.arrayBuffer());
+  const pdf = await lib.getDocument({ data, isEvalSupported: false }).promise;
+  const out = [];
+  for (let n = 1; n <= pdf.numPages; n++) {
+    const page = await pdf.getPage(n);
+    const content = await page.getTextContent();
+    let y = null;
+    let actual = null;
+    for (const it of content.items) {
+      if (!('str' in it)) continue;
+      const iy = Math.round(it.transform[5]);
+      if (actual && y !== null && Math.abs(iy - y) > 3) { out.push(actual); actual = null; }
+      y = iy;
+      if (!actual) { if (!it.str.trim()) continue; actual = { texto: '', x: Math.round(it.transform[4]) }; }
+      actual.texto += it.str;
+    }
+    if (actual) out.push(actual);
+    page.cleanup();
+    onPage?.(n, pdf.numPages);
+  }
+  await pdf.destroy();
+  return out.map((l) => ({ ...l, texto: l.texto.replace(/\s+/g, ' ').trim() })).filter((l) => l.texto && !/^\d{1,3}$/.test(l.texto)); // sin números de página sueltos
+}
